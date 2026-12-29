@@ -1472,7 +1472,11 @@
           grid-template-rows:auto auto auto 1fr auto auto auto auto;
           column-gap:3.5rem;
           max-width:1360px; margin-inline:auto;
-          padding:7.4rem 2rem 0;
+          /* Fold tuning (Isaac, 2026-12-29): top padding eased
+             7.4rem → 6.4rem so the four specialty cards clear the
+             fold at 1440×900; the 1fr spacer row absorbs the
+             difference at taller viewports, nothing clips. */
+          padding:6.4rem 2rem 0;
           min-height:100svh;
           align-content:start;
         }
@@ -1533,10 +1537,16 @@
            the service cards roll in the ticker beside it. */
         #scene5 .scene-body{
           display:grid;
-          grid-template-columns:minmax(250px, 330px) minmax(0, 1fr);
+          grid-template-columns:minmax(300px, 430px) minmax(0, 1fr);
           column-gap:3rem; align-items:start;
         }
-        #scene5 .scene-title{ position:sticky; top:7rem; }
+        #scene5 .scene-title{
+          position:sticky; top:7rem;
+          /* Title tuning (Isaac, 2026-12-29): steadier size so the
+             long title runs horizontally in the wider column
+             instead of stacking one word per line. */
+          font-size:clamp(1.8rem, 2.4vw, 2.3rem);
+        }
         #scene5 .ticker-strip{ min-width:0; }
       }
 
@@ -1548,6 +1558,21 @@
         .desk-links button{ font-size:1rem; padding:.5rem .8rem; }
         .desk-nav .mo-cta{ font-size:.95rem; padding:.55rem 1.25rem; }
         #scene1 .spec-grid{ grid-template-columns:repeat(4, 1fr); }
+      }
+
+      @media (min-width:1025px) and (max-height:959px){
+        /* Short desktop viewports (Isaac, 2026-12-29): the 1rem
+           padding ease alone left the specialty row 48px below
+           the fold at 1440×900, so the hero's vertical rhythm
+           tightens here as well — margins of the overhaul's own
+           hero rows only. Tall viewports (≥960px) keep the
+           approved spacing exactly as built. */
+        #scene1.page.is-active{ padding-top:5.6rem; }
+        #scene1 .kw-h{ margin-bottom:.3rem; }
+        #scene1 .kw-p{ margin-bottom:.45rem; }
+        #scene1 .pillars{ margin-top:.45rem; }
+        #scene1 .cta-row{ margin-top:.9rem; }
+        #scene1 .spec-grid{ margin-top:.7rem; }
       }
 </style>
   </head>
@@ -3120,6 +3145,80 @@
         menuLinks.forEach(function(b){
           b.classList.toggle("on", b.getAttribute("data-goto") === current);
         });
+      })();
+    </script>
+    <script>
+      /* ============================================================
+         DESKTOP LENS POINTER BINDING — additive, 2026-12-29
+         The original lens script above reads .lens-stage, which is
+         display:contents at ≥1025px and reports a zero-size box, so
+         its pointer parallax rests inert on desktop. This block
+         restores the pointer-follow on desktop only, by panning the
+         lens image and its mask window together inside #lensPhoto —
+         paint-only properties the original script never writes (it
+         owns transform), so the two never fight, and the oversized
+         124vmin layer means the pan never exposes an edge. Gated on
+         (min-width:1025px) and (prefers-reduced-motion:
+         no-preference); below 1025px, or with reduced motion, it
+         attaches nothing and clears its inline styles on exit, so
+         behaviour there stays exactly as before.
+         ============================================================ */
+      (function(){
+        var lens = document.getElementById("lensPhoto");
+        var hero = document.getElementById("scene1");
+        if (!lens || !hero || !window.matchMedia) return;
+        var mqDesk = window.matchMedia("(min-width: 1025px)");
+        var mqMotion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+        var tx = 0, ty = 0, cx = 0, cy = 0, rafOn = false, bound = false;
+        function render(){
+          cx += (tx - cx) * 0.085;
+          cy += (ty - cy) * 0.085;
+          var pos = "calc(50% + " + cx.toFixed(1) + "px) calc(38% + " + cy.toFixed(1) + "px)";
+          lens.style.backgroundPosition = pos + ", center";
+          lens.style.maskPosition = pos;
+          lens.style.setProperty("-webkit-mask-position", pos);
+          if (Math.abs(tx - cx) > 0.1 || Math.abs(ty - cy) > 0.1){
+            window.requestAnimationFrame(render);
+          } else {
+            rafOn = false;
+          }
+        }
+        function ask(){
+          if (!rafOn){ rafOn = true; window.requestAnimationFrame(render); }
+        }
+        function onMove(e){
+          var r = hero.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          tx = ((e.clientX - r.left) / r.width - 0.5) * 30;
+          ty = ((e.clientY - r.top) / r.height - 0.5) * 20;
+          ask();
+        }
+        function onLeave(){ tx = 0; ty = 0; ask(); }
+        function enable(){
+          if (bound || !mqDesk.matches || !mqMotion.matches) return;
+          bound = true;
+          hero.addEventListener("pointermove", onMove, { passive: true });
+          hero.addEventListener("pointerleave", onLeave);
+        }
+        function disable(){
+          if (!bound) return;
+          bound = false;
+          hero.removeEventListener("pointermove", onMove);
+          hero.removeEventListener("pointerleave", onLeave);
+          tx = 0; ty = 0; cx = 0; cy = 0;
+          lens.style.backgroundPosition = "";
+          lens.style.maskPosition = "";
+          lens.style.setProperty("-webkit-mask-position", "");
+        }
+        function sync(){
+          if (mqDesk.matches && mqMotion.matches) enable();
+          else disable();
+        }
+        if (mqDesk.addEventListener){
+          mqDesk.addEventListener("change", sync);
+          mqMotion.addEventListener("change", sync);
+        }
+        sync();
       })();
     </script>
   </body>
